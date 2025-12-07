@@ -1,5 +1,6 @@
 """Модуль для генерации графиков с помощью matplotlib."""
 import os
+from typing import Dict
 
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -50,3 +51,58 @@ class PlotGenerator:
             
         except Exception as e:
             raise Exception(f"Ошибка при создании графика длительности: {e}")
+
+    @staticmethod
+    def create_histogram_plot(hist_data: Dict[str, int], output_path: str, bin_count: int = 10) -> None:
+        """
+        Создает гистограмму распределения длительности аудиофайлов.
+
+        Args:
+            hist_data: Словарь с диапазонами и количеством файлов
+            output_path: Путь для сохранения графика
+            bin_count: Количество диапазонов (бинов)
+
+        Raises:
+            Exception: Если произошла ошибка при создании графика
+        """
+        try:
+            ranges = list(hist_data.keys())
+            counts = list(hist_data.values())
+            
+            plt.figure(figsize=(14, 8))
+            
+            bars = plt.bar(ranges, counts, color='skyblue', edgecolor='black', alpha=0.7)
+            
+            for bar, count in zip(bars, counts):
+                height = bar.get_height()
+                plt.text(bar.get_x() + bar.get_width()/2., height + 0.5,
+                        f'{count}', ha='center', va='bottom', fontsize=10)
+            
+            plt.title(f'Гистограмма распределения длительности аудиофайлов\n(Количество диапазонов: {bin_count})', 
+                     fontsize=16, fontweight='bold')
+            plt.xlabel('Диапазон длительности (секунды)', fontsize=14)
+            plt.ylabel('Количество файлов', fontsize=14)
+            plt.grid(True, alpha=0.3, axis='y')
+            
+            plt.xticks(rotation=45, ha='right')
+            
+            total_files = sum(counts)
+            max_count = max(counts)
+            min_count = min(counts)
+            
+            plt.text(0.02, 0.98, 
+                    f'Всего файлов: {total_files}\n'
+                    f'Макс в диапазоне: {max_count}\n'
+                    f'Мин в диапазоне: {min_count}', 
+                    transform=plt.gca().transAxes, 
+                    verticalalignment='top',
+                    bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.8),
+                    fontsize=11)
+            
+            plt.tight_layout()
+            os.makedirs(os.path.dirname(output_path), exist_ok=True)
+            plt.savefig(output_path, dpi=300, bbox_inches='tight')
+            plt.close()
+            
+        except Exception as e:
+            raise Exception(f"Ошибка при создании гистограммы: {e}")

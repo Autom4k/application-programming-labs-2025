@@ -1,7 +1,7 @@
 """Модуль для работы с DataFrame и анализа данных."""
 import os
-from typing import Any, Dict, List
-
+from typing import Any, Dict, List, Tuple
+import numpy as np
 import pandas as pd
 
 from audio_processor import AudioProcessor
@@ -14,6 +14,7 @@ class DataFrameManager:
         """Инициализирует менеджер DataFrame."""
         self.df = pd.DataFrame()
         self.audio_processor = AudioProcessor()
+        self.bin_count = 10 
 
     def create_dataframe_from_annotation(self, csv_path: str) -> pd.DataFrame:
         """
@@ -68,6 +69,63 @@ class DataFrameManager:
             )
         except Exception as e:
             raise Exception(f"Ошибка при добавлении колонки с длительностью: {e}")
+
+    def add_duration_bins_column(self) -> None:
+        """
+        Добавляет колонку с диапазонами (бинамы) длительности аудиофайлов.
+
+        Raises:
+            ValueError: Если отсутствует колонка с абсолютными путями
+            Exception: Если произошла ошибка при добавлении колонки
+        """
+        if 'absolute_file_path' not in self.df.columns:
+            raise ValueError("Отсутствует колонка с абсолютными путями")
+
+        try:
+            if 'duration_seconds' not in self.df.columns:
+                self.add_duration_column()
+            
+            min_duration = self.df['duration_seconds'].min()
+            max_duration = self.df['duration_seconds'].max()
+            
+            bins = np.linspace(min_duration, max_duration, self.bin_count + 1)
+            
+            bin_labels = []
+            for i in range(len(bins) - 1):
+                bin_start = round(bins[i], 2)
+                bin_end = round(bins[i + 1], 2)
+                bin_labels.append(f"{bin_start}-{bin_end}")
+            
+            self.df['duration_range'] = pd.cut(
+                self.df['duration_seconds'], 
+                bins=bins, 
+                labels=bin_labels,
+                include_lowest=True
+            )
+            
+        except Exception as e:
+            raise Exception(f"Ошибка при добавлении колонки с диапазонами длительности: {e}")
+
+    def get_histogram_data(self) -> Dict[str, int]:
+        """
+        Возвращает данные для построения гистограммы.
+
+        Returns:
+            Словарь с диапазонами и количеством файлов в каждом
+
+        Raises:
+            Exception: Если произошла ошибка
+        """
+        try:
+            if 'duration_range' not in self.df.columns:
+                self.add_duration_bins_column()
+            
+            hist_data = self.df['duration_range'].value_counts().sort_index().to_dict()
+            
+            return hist_data
+            
+        except Exception as e:
+            raise Exception(f"Ошибка при получении данных для гистограммы: {e}")
 
     def sort_by_duration(self, ascending: bool = True) -> pd.DataFrame:
         """
@@ -133,7 +191,11 @@ class DataFrameManager:
         try:
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
             
-            result_df = self.df[['absolute_file_path', 'relative_file_path', 'duration_seconds']]
+            columns_to_save = ['absolute_file_path', 'relative_file_path', 'duration_seconds']
+            if 'duration_range' in self.df.columns:
+                columns_to_save.append('duration_range')
+            
+            result_df = self.df[columns_to_save]
             
             result_df.to_csv(
                 output_path, 
@@ -154,7 +216,8 @@ class DataFrameManager:
         """
         info = {
             'total_files': len(self.df),
-            'columns': list(self.df.columns)
+            'columns': list(self.df.columns),
+            'bin_count': self.bin_count
         }
         
         if 'duration_seconds' in self.df.columns:
@@ -164,5 +227,9 @@ class DataFrameManager:
                 'max_duration': round(self.df['duration_seconds'].max(), 2),
                 'min_duration': round(self.df['duration_seconds'].min(), 2)
             })
+        
+        if 'duration_range' in self.df.columns:
+            unique_ranges = self.df['duration_range'].nunique()
+            info['unique_duration_ranges'] = unique_ranges
         
         return info
